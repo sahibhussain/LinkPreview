@@ -30,15 +30,16 @@ public struct LinkPreviewModal: Codable, Sendable {
     public let title: String?
     public let description: String?
     
-    public let imageURL: URL?
-    public let videoURL: URL?
+    public var imageURL: URL?
+    public var videoURL: URL?
+    public var iconURL: URL?
     
     public let locale: String?
     
     public let price: String?
     public let currentcy: String?
     
-    init(_ url: URL, type: PreviewType, siteName: String?, title: String?, description: String?, imageURL: URL?, videoURL: URL?, locale: String?, price: String?, currentcy: String?) {
+    init(url: URL, type: PreviewType, siteName: String?, title: String?, description: String?, imageURL: URL?, videoURL: URL?, iconURL: URL?, locale: String?, price: String?, currentcy: String?) {
         self.id = UUID()
         self.url = url
         self.type = type
@@ -47,6 +48,7 @@ public struct LinkPreviewModal: Codable, Sendable {
         self.description = description
         self.imageURL = imageURL
         self.videoURL = videoURL
+        self.iconURL = iconURL
         self.locale = locale
         self.price = price
         self.currentcy = currentcy
@@ -74,7 +76,7 @@ public final class LinkPreview: Sendable {
             throw ResultError.responseError
         }
         guard let htmlString = String(data: data, encoding: .utf8),
-              let preview = LinkPreview.parse(htmlString, url: url) else {
+              let preview = parse(htmlString, url: url) else {
             throw ResultError.parsingError
         }
         return preview
@@ -83,16 +85,25 @@ public final class LinkPreview: Sendable {
     public func fetchMetadata(of url: URL, completion: @escaping @Sendable (LinkPreviewModal?) -> Void) {
         DispatchQueue.global(qos: .background)
             .async { [completion] in
-                URLSession.shared.dataTask(with: .init(url: url)) { data, response, error in
+                URLSession.shared.dataTask(with: .init(url: url)) { [weak self] data, response, error in
+                    guard let self else { completion(nil); return }
                     guard let data,
                           let htmlString = String(data: data, encoding: .utf8),
-                          let preview = LinkPreview.parse(htmlString, url: url) else { completion(nil); return }
-                    completion(preview)
+                          var preview = parse(htmlString, url: url) else { completion(nil); return }
+                    Task {
+                        if let imageFinalURL = preview.imageURL, await isImageURLAccessible(url: imageFinalURL) {
+                            preview.imageURL = imageFinalURL
+                        }
+                        if let videoFinalURL = preview.videoURL, await isImageURLAccessible(url: videoFinalURL) {
+                            preview.videoURL = videoFinalURL
+                        }
+                        completion(preview)
+                    }
                 }.resume()
             }
     }
     
-    private static func parse(_ html: String, url: URL) -> LinkPreviewModal? {
+    private func parse(_ html: String, url: URL) -> LinkPreviewModal? {
         
         guard let doc = try? SwiftSoup.parse(html), let metas = try? doc.select("meta") else { return nil }
         
@@ -104,6 +115,7 @@ public final class LinkPreview: Sendable {
         
         var imageURL: URL? = nil
         var videoURL: URL? = nil
+        var iconURL: URL? = nil
         
         var locale: String? = nil
         
@@ -189,6 +201,10 @@ public final class LinkPreview: Sendable {
             
         }
         
+        if let host = url.host {
+            iconURL = URL(string: "https://www.google.com/s2/favicons?domain=\(host)&sz=64")
+        }
+        
         // youtube image
         if let linkTags = try? doc.select("link") {
             for link in linkTags {
@@ -200,8 +216,34 @@ public final class LinkPreview: Sendable {
             }
         }
         
-        return .init(url, type: type, siteName: siteName, title: title, description: description, imageURL: imageURL, videoURL: videoURL, locale: locale, price: price, currentcy: currency)
+        return .init(
+            url: url,
+            type: type,
+            siteName: siteName,
+            title: title,
+            description: description,
+            imageURL: imageURL,
+            videoURL: videoURL,
+            iconURL: iconURL,
+            locale: locale,
+            price: price,
+            currentcy: currency
+        )
         
+    }
+    
+    
+    private func isImageURLAccessible(url: URL) async -> Bool {
+        var request = URLRequest(url: url)
+        request.httpMethod = "HEAD"
+        
+        do {
+            let (_, response) = try await URLSession.shared.data(for: request)
+            guard let httpResponse = response as? HTTPURLResponse else { return false }
+            return (200..<300).contains(httpResponse.statusCode)
+        } catch {
+            return false
+        }
     }
     
 }
