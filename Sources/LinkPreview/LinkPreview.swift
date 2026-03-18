@@ -76,8 +76,16 @@ public final class LinkPreview: Sendable {
             throw ResultError.responseError
         }
         guard let htmlString = String(data: data, encoding: .utf8),
-              let preview = parse(htmlString, url: url) else {
+              var preview = parse(htmlString, url: url) else {
             throw ResultError.parsingError
+        }
+        if let imageFinalURL = preview.imageURL {
+            let isValid = await isImageURLAccessible(url: imageFinalURL)
+            preview.imageURL = isValid ? imageFinalURL : nil
+        }
+        if let videoFinalURL = preview.videoURL {
+            let isValid = await isImageURLAccessible(url: videoFinalURL)
+            preview.videoURL = isValid ? videoFinalURL : nil
         }
         return preview
     }
@@ -91,11 +99,13 @@ public final class LinkPreview: Sendable {
                           let htmlString = String(data: data, encoding: .utf8),
                           var preview = parse(htmlString, url: url) else { completion(nil); return }
                     Task {
-                        if let imageFinalURL = preview.imageURL, await isImageURLAccessible(url: imageFinalURL) {
-                            preview.imageURL = imageFinalURL
+                        if let imageFinalURL = preview.imageURL {
+                            let isValid = await isImageURLAccessible(url: imageFinalURL)
+                            preview.imageURL = isValid ? imageFinalURL : nil
                         }
-                        if let videoFinalURL = preview.videoURL, await isImageURLAccessible(url: videoFinalURL) {
-                            preview.videoURL = videoFinalURL
+                        if let videoFinalURL = preview.videoURL {
+                            let isValid = await isImageURLAccessible(url: videoFinalURL)
+                            preview.videoURL = isValid ? videoFinalURL : nil
                         }
                         completion(preview)
                     }
