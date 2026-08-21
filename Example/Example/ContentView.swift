@@ -10,7 +10,7 @@ import LinkPreview
 
 struct ContentView: View {
     
-    @State private var preview: LinkPreviewModal? = nil
+    @State private var preview: LinkPreviewMetadata? = nil
     
     var body: some View {
         VStack {
