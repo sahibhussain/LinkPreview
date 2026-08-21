@@ -47,15 +47,64 @@ private func subject() -> LinkPreview {
         #expect(object["currency"] == nil)
     }
 
-    @Test func codableRoundTripsThroughTheOriginalWireFormat() async throws {
-        let metadata = try await subject().fetchMetadata(of: pageURL)
+    @Test func codableRoundTripPreservesEveryField() throws {
+        let original = LinkPreviewMetadata(
+            url: URL(string: "https://example.com/page")!,
+            type: .album,
+            siteName: "Example",
+            title: "A Page",
+            description: "A description",
+            imageURL: URL(string: "https://cdn.example.com/hero.png"),
+            videoURL: URL(string: "https://cdn.example.com/clip.mp4"),
+            iconURL: URL(string: "https://example.com/favicon.ico"),
+            locale: "en_GB",
+            price: "49.99",
+            currency: "USD"
+        )
 
-        let encoded = try JSONEncoder().encode(metadata)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let encoded = try encoder.encode(original)
         let decoded = try JSONDecoder().decode(LinkPreviewMetadata.self, from: encoded)
 
-        #expect(decoded.currency == metadata.currency)
-        #expect(decoded.id == metadata.id)
-        #expect(decoded.title == metadata.title)
+        let reEncoded = try encoder.encode(decoded)
+        #expect(reEncoded == encoded)
+        #expect(decoded.id == original.id)
+        #expect(decoded.url == original.url)
+        #expect(decoded.type == original.type)
+        #expect(decoded.siteName == original.siteName)
+        #expect(decoded.title == original.title)
+        #expect(decoded.description == original.description)
+        #expect(decoded.imageURL == original.imageURL)
+        #expect(decoded.videoURL == original.videoURL)
+        #expect(decoded.iconURL == original.iconURL)
+        #expect(decoded.locale == original.locale)
+        #expect(decoded.price == original.price)
+        #expect(decoded.currency == original.currency)
+    }
+
+    @Test func encodedPayloadUsesExactlyTheOriginalKeySet() throws {
+        let metadata = LinkPreviewMetadata(
+            url: URL(string: "https://example.com/page")!,
+            type: .website,
+            siteName: "Example",
+            title: "A Page",
+            description: "A description",
+            imageURL: URL(string: "https://cdn.example.com/hero.png"),
+            videoURL: URL(string: "https://cdn.example.com/clip.mp4"),
+            iconURL: URL(string: "https://example.com/favicon.ico"),
+            locale: "en_GB",
+            price: "49.99",
+            currency: "USD"
+        )
+
+        let encoded = try JSONEncoder().encode(metadata)
+        let object = try #require(try JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+
+        #expect(Set(object.keys) == [
+            "id", "url", "type", "siteName", "title", "description",
+            "imageURL", "videoURL", "iconURL", "locale", "price", "currentcy",
+        ])
     }
 
     @Test func completionHandlerKeepsItsOptionalSignature() async {
@@ -70,7 +119,7 @@ private func subject() -> LinkPreview {
 
     @Test func completionHandlerReportsFailureAsNil() async {
         let sut = LinkPreview(
-            fetcher: FailingHTMLFetcher(error: .unsuccessfulStatusCode(404)),
+            fetcher: FailingHTMLFetcher(error: LinkPreviewError.unsuccessfulStatusCode(404)),
             parser: OpenGraphParser(),
             validator: StubURLValidator(reachable: true)
         )
@@ -83,9 +132,9 @@ private func subject() -> LinkPreview {
     }
 
     @available(*, deprecated)
-    @Test func sharedInstanceStillExposesPlaySystemAudio() {
-        let play: (SystemSoundID) -> Void = LinkPreview.shared.playSystemAudio
-        _ = play
+    @Test func playSystemAudioStillForwardsToAudioToolbox() {
+        // Sound id 0 is not a real system sound, so this exercises the call without audible output.
+        LinkPreview.shared.playSystemAudio(SystemSoundID(0))
     }
 
 }

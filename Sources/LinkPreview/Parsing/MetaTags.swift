@@ -13,7 +13,9 @@ struct MetaTags {
         guard let metas = try? document.select("meta") else { return }
 
         for meta in metas.array() {
-            guard let content = try? meta.attr("content"), !content.isEmpty else { continue }
+            guard let rawContent = try? meta.attr("content") else { continue }
+            let content = rawContent.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !content.isEmpty else { continue }
 
             if let property = try? meta.attr("property"), !property.isEmpty {
                 insert(content, forKey: property, namespace: namespace(forKey: property))

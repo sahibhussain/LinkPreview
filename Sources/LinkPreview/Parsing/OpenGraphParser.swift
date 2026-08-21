@@ -40,8 +40,9 @@ public struct OpenGraphParser: MetadataParsing {
     }
 
     private func resolve(_ value: String?, against base: URL) -> URL? {
-        guard let value, !value.isEmpty else { return nil }
-        return URL(string: value, relativeTo: base)?.absoluteURL
+        guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty else { return nil }
+        return URL(string: trimmed, relativeTo: base)?.absoluteURL
     }
 
     private func faviconURL(for url: URL) -> URL? {

@@ -27,7 +27,8 @@ let package = Package(
         ),
         .testTarget(
             name: "LinkPreviewTests",
-            dependencies: ["LinkPreview"]
+            dependencies: ["LinkPreview"],
+            resources: [.copy("Fixtures")]
         ),
 
     ]
